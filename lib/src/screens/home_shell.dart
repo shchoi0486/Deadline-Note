@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:deadline_note/l10n/app_localizations.dart';
 
 import '../state/app_state_scope.dart';
-import '../widgets/native_ad_widget.dart';
 import 'add_from_share_screen.dart';
 import 'calendar_screen.dart';
 import 'list_screen.dart';
@@ -374,16 +373,6 @@ class _HomeShellState extends State<HomeShell> {
                     letterSpacing: -0.8,
                   ),
                   textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: const SizedBox(
-                    width: double.infinity,
-                    height: 220,
-                    child: NativeAdWidget(),
-                  ),
                 ),
                 const SizedBox(height: 16),
 

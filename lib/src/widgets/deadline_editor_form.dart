@@ -307,9 +307,9 @@ class _DeadlineEditorFormState extends State<DeadlineEditorForm> {
                                           // 2. 데이터 저장 (HomeShell의 리스너가 감지하여 탭 이동 및 팝 처리를 수행함)
                                           await widget.onSubmit(next, silent: false);
                                           
-                                          // 3. 광고 표시 (저장 후 UX 흐름상 표시)
+                                          // 3. 광고 표시 (저장 후, 빈도 제한 적용)
                                           if (context.mounted) {
-                                            await AdManager.showNativeAdDialog(context);
+                                            await AdManager.noteDeadlineSaved(context);
                                           }
                                         } catch (e) {
                                           if (!context.mounted) return;
@@ -369,10 +369,10 @@ class _DeadlineEditorFormState extends State<DeadlineEditorForm> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.saveComplete)));
       }
       
-      // 저장 후 광고 표시 (UX를 위해 네이티브 다이얼로그 형태로 표시)
+      // 저장 후 광고 표시 (빈도 제한 적용)
       if (mounted) {
         final navigator = Navigator.of(context);
-        await AdManager.showNativeAdDialog(context);
+        await AdManager.noteDeadlineSaved(context);
 
         if (navigator.canPop()) {
           navigator.pop();
