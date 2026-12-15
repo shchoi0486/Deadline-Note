@@ -9,7 +9,7 @@ class RewardedAdService {
 
   /// 광고를 미리 로드해둡니다.
   static void loadAd() {
-    if (_isAdLoading || _rewardedAd != null) return;
+    if (!AdHelper.canRequestAds || _isAdLoading || _rewardedAd != null) return;
 
     _isAdLoading = true;
     RewardedAd.load(

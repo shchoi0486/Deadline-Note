@@ -1,4 +1,5 @@
 class AdHelper {
+  static bool canRequestAds = false;
   // 개발 중일 때 테스트 광고 적용 여부 (기기 등록이 되어있으므로 실제 ID를 사용해도 안전함)
   static const bool useTestAds = false;
 

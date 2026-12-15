@@ -26,7 +26,7 @@ class AdManager {
   static const String _keyLastInterstitial = 'ads.last_interstitial_shown_at';
 
   static void loadInterstitialAd() {
-    if (_isInterstitialAdLoading || _interstitialAd != null) return;
+    if (!AdHelper.canRequestAds || _isInterstitialAdLoading || _interstitialAd != null) return;
     _isInterstitialAdLoading = true;
 
     InterstitialAd.load(
@@ -87,7 +87,7 @@ class AdManager {
   /// 빈도 제한 안에서 전면 광고 또는 네이티브 다이얼로그를 보여준다.
   static Future<void> noteDeadlineSaved(BuildContext context) async {
     final appState = AppStateScope.of(context);
-    if (appState.settings.adsRemoved) return;
+    if (!AdHelper.canRequestAds || appState.settings.adsRemoved) return;
 
     final prefs = await SharedPreferences.getInstance();
     final saves = (prefs.getInt(_keySaves) ?? 0) + 1;

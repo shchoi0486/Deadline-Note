@@ -11,33 +11,45 @@ import 'src/services/storage_service.dart';
 import 'src/state/app_state.dart';
 import 'src/state/app_state_scope.dart';
 import 'src/utils/ad_manager.dart';
+import 'src/utils/ad_helper.dart';
 
 /// EEA/영국 사용자 동의(UMP)를 확인한 뒤 광고 SDK를 초기화한다.
 /// 동의 확인이 실패하거나 오래 걸려도 앱 시작을 막지 않는다.
 Future<void> _initAds() async {
   final consentDone = Completer<void>();
-  ConsentInformation.instance.requestConsentInfoUpdate(
-    ConsentRequestParameters(),
-    () async {
-      // 동의가 필요한 경우에만 폼이 뜬다.
-      await ConsentInformation.instance
-          .loadAndShowConsentFormIfRequired((FormError? error) {});
-      if (!consentDone.isCompleted) consentDone.complete();
-    },
-    (FormError error) {
-      if (!consentDone.isCompleted) consentDone.complete();
-    },
-  );
-  await consentDone.future.timeout(
-    const Duration(seconds: 5),
-    onTimeout: () {},
-  );
+  void finishConsent() {
+    if (!consentDone.isCompleted) consentDone.complete();
+  }
 
-  await MobileAds.instance.initialize();
-  await MobileAds.instance.updateRequestConfiguration(
-    RequestConfiguration(testDeviceIds: ["F826AD408ACD78280C4BF64A87A7D31E"]),
-  );
-  AdManager.loadInterstitialAd(); // 전면 광고 미리 로드
+  try {
+    ConsentInformation.instance.requestConsentInfoUpdate(
+      ConsentRequestParameters(),
+      () async {
+        if (consentDone.isCompleted) return;
+        try {
+          await ConsentForm.loadAndShowConsentFormIfRequired((_) {});
+        } catch (_) {
+          // Check the SDK consent state below even if the form fails.
+        } finally {
+          finishConsent();
+        }
+      },
+      (_) => finishConsent(),
+    );
+    await consentDone.future.timeout(const Duration(seconds: 5), onTimeout: finishConsent);
+    if (!await ConsentInformation.instance.canRequestAds().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => false,
+    )) return;
+    await MobileAds.instance.initialize().timeout(const Duration(seconds: 3));
+    await MobileAds.instance.updateRequestConfiguration(
+      RequestConfiguration(testDeviceIds: ["F826AD408ACD78280C4BF64A87A7D31E"]),
+    ).timeout(const Duration(seconds: 2));
+    AdHelper.canRequestAds = true;
+    AdManager.loadInterstitialAd();
+  } catch (_) {
+    // App features remain available even if the ads SDK cannot initialize.
+  }
 }
 
 Future<void> main() async {

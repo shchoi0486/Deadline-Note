@@ -26,6 +26,7 @@ class _NativeAdWidgetState extends State<NativeAdWidget> {
   }
 
   void _loadAd() {
+    if (!AdHelper.canRequestAds) return;
     if (_nativeAd != null || _isDisposed) return;
 
     setState(() {

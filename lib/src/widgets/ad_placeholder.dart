@@ -27,7 +27,7 @@ class _AdPlaceholderState extends State<AdPlaceholder> {
   }
 
   Future<void> _loadAd() async {
-    if (_isDisposed) return;
+    if (!AdHelper.canRequestAds || _isDisposed) return;
     setState(() {
       _isAdLoading = true;
     });

@@ -9,7 +9,7 @@ class NativeAdDialog extends StatefulWidget {
 
   static Future<void> show(BuildContext context) async {
     final appState = AppStateScope.of(context);
-    if (appState.settings.adsRemoved) return;
+    if (!AdHelper.canRequestAds || appState.settings.adsRemoved) return;
 
     await showDialog(
       context: context,
