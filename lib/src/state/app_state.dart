@@ -7,6 +7,7 @@ import '../models/deadline_type.dart';
 import '../models/job_deadline.dart';
 import '../models/job_site.dart';
 import '../models/job_status.dart';
+import '../services/in_app_review_service.dart';
 import '../services/job_link_parser.dart';
 import '../services/notifications_service.dart';
 import '../services/share_service.dart';
@@ -203,6 +204,8 @@ class AppState extends ChangeNotifier {
       enableD1: _settings.enableD1,
       enable3h: _settings.enable3h,
     );
+    // 공고를 저장해 지원 일정을 관리하기 시작한 순간
+    unawaited(InAppReviewService.noteSuccessEvent('deadline-saved'));
     _lastSavedDeadlineAt = deadline.deadlineAt;
     if (incrementRevision) {
       _lastSavedRevision += 1;
