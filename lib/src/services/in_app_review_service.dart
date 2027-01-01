@@ -19,7 +19,7 @@ class InAppReviewService {
   InAppReviewService._();
 
   /// 이 값이 바뀌면 같은 사용자에게 다시 한 번 물어볼 수 있다.
-  static const String appVersion = '1.0.4';
+  static const String appVersion = '1.0.5';
   static const String _keyFirstSeen = 'inapp_review.first_seen';
   static const String _keyEvents = 'inapp_review.events';
   static const String _keyLastAskedAt = 'inapp_review.last_asked_at';

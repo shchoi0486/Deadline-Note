@@ -2075,6 +2075,49 @@ String _guessJobTitleFromAny({required JobSite site, required String title}) {
   return normalized;
 }
 
+/// month·day 범위와 실제 달력 날짜를 검증해 그날 23:59 로 돌려준다.
+/// Dart 의 DateTime(year, month, day) 는 month 13·day 32 같은 값을 예외 없이
+/// 다음 달·해로 정규화하므로(예: DateTime(2026, 25, 8) → 2028-01-08),
+/// 잘못 읽은 숫자가 조용히 몇 년 뒤 마감일이 되지 않게 여기서 막는다.
+DateTime? _validatedDeadlineDate(int year, int month, int day) {
+  if (year < 1900 || year > 2200) return null;
+  if (month < 1 || month > 12) return null;
+  if (day < 1 || day > 31) return null;
+  final dt = DateTime(year, month, day, 23, 59);
+  if (dt.year != year || dt.month != month || dt.day != day) return null;
+  return dt;
+}
+
+/// `A/B/YYYY` 처럼 월·일 순서가 불확실한 숫자 날짜를 해석한다.
+/// - 두 번째 숫자가 12 초과 → MM/DD (미국식, 예: 08/25/2026)
+/// - 첫 번째 숫자가 12 초과 → DD/MM (예: 25/08/2026)
+/// - 둘 다 12 이하 → [monthFirst] 가 true(영문 US 문맥)면 MM/DD, 아니면 DD/MM
+DateTime? _parseMonthDayYear(int first, int second, int year, {required bool monthFirst}) {
+  int month;
+  int day;
+  if (second > 12 && first <= 12) {
+    month = first;
+    day = second;
+  } else if (first > 12 && second <= 12) {
+    day = first;
+    month = second;
+  } else if (monthFirst) {
+    month = first;
+    day = second;
+  } else {
+    day = first;
+    month = second;
+  }
+  return _validatedDeadlineDate(year, month, day);
+}
+
+/// 영문 공고 문맥인지 — 한글이 없고 영문자가 있으면 미국식 MM/DD 로 읽는다.
+bool _isEnglishDeadlineContext(String text) {
+  final hasLatin = RegExp(r'[A-Za-z]').hasMatch(text);
+  final hasHangul = RegExp(r'[가-힣]').hasMatch(text);
+  return hasLatin && !hasHangul;
+}
+
 DateTime? _extractDeadlineSpecific({required String description, required String bodyText}) {
   final combined = '$description\n${bodyText.replaceAll('\u00a0', ' ')}';
   
@@ -2090,33 +2133,36 @@ DateTime? _extractDeadlineSpecific({required String description, required String
   final combinedLower = combined.toLowerCase();
   for (final p in patterns) {
     final match = p.firstMatch(combined);
-    if (match != null) {
-      int year, month, day;
-      if (match.group(1)!.length == 4) {
-        year = int.parse(match.group(1)!);
-        month = int.parse(match.group(2)!);
-        day = int.parse(match.group(3)!);
-      } else {
-        day = int.parse(match.group(1)!);
-        month = int.parse(match.group(2)!);
-        year = int.parse(match.group(3)!);
-      }
-      try {
-        return DateTime(year, month, day, 23, 59);
-      } catch (_) {}
+    if (match == null) continue;
+
+    final g1 = match.group(1)!;
+    final g2 = match.group(2)!;
+    final g3 = match.group(3)!;
+    final DateTime? dt;
+    if (g1.length == 4) {
+      // YYYY-MM-DD (연·월·일)
+      dt = _validatedDeadlineDate(int.parse(g1), int.parse(g2), int.parse(g3));
+    } else {
+      // A/B/YYYY — Application deadline: 08/25/2026 같은 영문 공고는 MM/DD 다.
+      dt = _parseMonthDayYear(
+        int.parse(g1),
+        int.parse(g2),
+        int.parse(g3),
+        monthFirst: _isEnglishDeadlineContext(match.group(0)!),
+      );
     }
+    if (dt != null) return dt;
   }
 
   // LinkedIn 등의 공고에서 "Application deadline: 08/02/2026" 같은 텍스트가 
   // 다른 문장과 섞여있을 때를 위한 추가 검색
   final deadlineMatch = RegExp(r'application\s+deadline\s*[:：]?\s*(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})', caseSensitive: false).firstMatch(combinedLower);
   if (deadlineMatch != null) {
-    final d = int.parse(deadlineMatch.group(1)!);
-    final m = int.parse(deadlineMatch.group(2)!);
+    final first = int.parse(deadlineMatch.group(1)!);
+    final second = int.parse(deadlineMatch.group(2)!);
     final y = int.parse(deadlineMatch.group(3)!);
-    try {
-      return DateTime(y, m, d, 23, 59);
-    } catch (_) {}
+    final dt = _parseMonthDayYear(first, second, y, monthFirst: true);
+    if (dt != null) return dt;
   }
   return null;
 }
@@ -2136,11 +2182,14 @@ DateTime? _extractDeadlineFromAny({required String description, required String 
     final day = int.parse(m2.group(2)!);
     final now = DateTime.now();
     var year = now.year;
-    final candidate = DateTime(year, month, day);
-    if (candidate.isBefore(DateTime(now.year, now.month, now.day))) {
-      year = now.year + 1;
+    var candidate = _validatedDeadlineDate(year, month, day);
+    if (candidate != null) {
+      if (candidate.isBefore(DateTime(now.year, now.month, now.day))) {
+        year = now.year + 1;
+        candidate = _validatedDeadlineDate(year, month, day);
+      }
+      if (candidate != null) return candidate;
     }
-    return DateTime(year, month, day, 23, 59);
   }
 
   final combined = '$descNormalized\n${bodyText.replaceAll('\u00a0', ' ')}';
@@ -2162,29 +2211,35 @@ DateTime? _extractDeadlineFromAny({required String description, required String 
       final context = normalized.substring(start, end).toLowerCase();
       
       if (context.contains('마감') || context.contains('종료') || context.contains('채용') || context.contains('까지') || context.contains('deadline')) {
-        int year, month, day;
+        final DateTime? dt;
         if (match.group(1)!.length == 4) {
-          year = int.parse(match.group(1)!);
-          month = int.parse(match.group(2)!);
-          day = int.parse(match.group(3)!);
+          dt = _validatedDeadlineDate(
+            int.parse(match.group(1)!),
+            int.parse(match.group(2)!),
+            int.parse(match.group(3)!),
+          );
         } else if (match.group(3)!.length == 4) {
-          day = int.parse(match.group(1)!);
-          month = int.parse(match.group(2)!);
-          year = int.parse(match.group(3)!);
+          // A/B/YYYY — 12 를 넘는 숫자로 월·일 순서를 정하고, 둘 다 12 이하면
+          // 영문 US 문맥은 MM/DD, 아니면 DD/MM 으로 읽는다.
+          dt = _parseMonthDayYear(
+            int.parse(match.group(1)!),
+            int.parse(match.group(2)!),
+            int.parse(match.group(3)!),
+            monthFirst: _isEnglishDeadlineContext(context),
+          );
         } else {
           final y = int.parse(match.group(1)!);
-          year = 2000 + y;
-          month = int.parse(match.group(2)!);
-          day = int.parse(match.group(3)!);
+          dt = _validatedDeadlineDate(
+            2000 + y,
+            int.parse(match.group(2)!),
+            int.parse(match.group(3)!),
+          );
         }
         
         // 게시일(datePosted) 등으로 오인될 수 있는 과거 날짜는 제외 (오늘 기준 7일 이전이면 마감일로 부적절)
-        try {
-          final dt = DateTime(year, month, day, 23, 59);
-          if (dt.isAfter(DateTime.now().subtract(const Duration(days: 7)))) {
-            return dt;
-          }
-        } catch (_) {}
+        if (dt != null && dt.isAfter(DateTime.now().subtract(const Duration(days: 7)))) {
+          return dt;
+        }
       }
     }
   }

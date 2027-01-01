@@ -144,11 +144,28 @@ class AppState extends ChangeNotifier {
       debugPrint('Permission request error: $e');
     }));
 
-    _deadlines = await _storage.loadDeadlines();
-    _settings = AppSettings.fromJson(await _storage.loadSettings());
-    _lastVisitedUrls = await _storage.loadLastVisitedUrls();
-    _deadlines = _normalizeClosed(_deadlines);
-    await _storage.saveDeadlines(_deadlines);
+    // SharedPreferences 값이 손상돼 jsonDecode·DateTime.parse 가 예외를 던져도
+    // 앱 초기화는 계속돼야 한다. 실패한 항목은 기본값으로 유지하고 다음 항목을 읽는다.
+    try {
+      _deadlines = _normalizeClosed(await _storage.loadDeadlines());
+    } catch (e) {
+      debugPrint('loadDeadlines error: $e');
+    }
+    try {
+      _settings = AppSettings.fromJson(await _storage.loadSettings());
+    } catch (e) {
+      debugPrint('loadSettings error: $e');
+    }
+    try {
+      _lastVisitedUrls = await _storage.loadLastVisitedUrls();
+    } catch (e) {
+      debugPrint('loadLastVisitedUrls error: $e');
+    }
+    try {
+      await _storage.saveDeadlines(_deadlines);
+    } catch (e) {
+      debugPrint('saveDeadlines error: $e');
+    }
     notifyListeners();
   }
 
